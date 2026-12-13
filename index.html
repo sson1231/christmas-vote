@@ -1,0 +1,599 @@
+<!-- ... existing code ... -->
+            <!-- 접속 주소 직접 수정 입력란 -->
+            <div class="text-left space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="qr-share-url" class="block text-xs font-bold text-slate-700">
+                        투표 접속 주소(URL) <span class="font-normal text-slate-400">(수정 시 QR 즉시 갱신)</span>
+                    </label>
+                    <button type="button" id="btn-trim-desc-url" onclick="shortenTeamDescriptionsForQr()" class="hidden px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-[11px] font-extrabold transition-colors">
+                        ✂️ 설명 요약으로 URL 줄이기
+                    </button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <input type="text" id="qr-share-url" oninput="handleCustomQrUrlInput()" placeholder="https://example.netlify.app/?mode=vote"
+                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 rounded-xl px-3 py-2.5 focus:outline-none">
+                    <button type="button" onclick="resetToCurrentLocationUrl()" class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl shrink-0 border border-slate-200">
+                        초기화
+                    </button>
+                </div>
+            </div>
+
+            <!-- 복사 / 대형 보기 / PNG 저장 버튼 -->
+<!-- ... existing code ... -->
+            const rsEncode = (dataBytes, ecLen) => {
+                const gen = rsGeneratorPoly(ecLen);
+                const ecc = new Array(ecLen).fill(0);
+                for (let i = 0; i < dataBytes.length; i++) {
+                    const factor = dataBytes[i] ^ ecc[0];
+                    for (let j = 0; j < ecLen - 1; j++) {
+                        ecc[j] = ecc[j + 1] ^ gfMul(gen[j], factor);
+                    }
+                    ecc[ecLen - 1] = gfMul(gen[ecLen - 1], factor);
+                }
+                return ecc;
+            };
+
+            // 버전 1~40 표준 QR 코드워드 사양 (M / L) — 14팀 이상 압축 URL까지 전 범위 수용
+            const VERSION_SPECS = {
+                M: {
+                    1:  { total: 26,   ecPerBlock: 10, blocks: 1 },
+                    2:  { total: 44,   ecPerBlock: 16, blocks: 1 },
+                    3:  { total: 70,   ecPerBlock: 26, blocks: 1 },
+                    4:  { total: 100,  ecPerBlock: 18, blocks: 2 },
+                    5:  { total: 134,  ecPerBlock: 24, blocks: 2 },
+                    6:  { total: 172,  ecPerBlock: 16, blocks: 4 },
+                    7:  { total: 196,  ecPerBlock: 18, blocks: 4 },
+                    8:  { total: 242,  ecPerBlock: 22, blocks: 4 },
+                    9:  { total: 292,  ecPerBlock: 22, blocks: 5 },
+                    10: { total: 346,  ecPerBlock: 26, blocks: 5 },
+                    11: { total: 404,  ecPerBlock: 30, blocks: 5 },
+                    12: { total: 466,  ecPerBlock: 22, blocks: 8 },
+                    13: { total: 532,  ecPerBlock: 22, blocks: 9 },
+                    14: { total: 581,  ecPerBlock: 24, blocks: 9 },
+                    15: { total: 655,  ecPerBlock: 24, blocks: 10 },
+                    16: { total: 733,  ecPerBlock: 28, blocks: 10 },
+                    17: { total: 815,  ecPerBlock: 28, blocks: 11 },
+                    18: { total: 901,  ecPerBlock: 26, blocks: 13 },
+                    19: { total: 991,  ecPerBlock: 26, blocks: 14 },
+                    20: { total: 1085, ecPerBlock: 26, blocks: 16 },
+                    21: { total: 1156, ecPerBlock: 26, blocks: 17 },
+                    22: { total: 1258, ecPerBlock: 28, blocks: 17 },
+                    23: { total: 1364, ecPerBlock: 28, blocks: 18 },
+                    24: { total: 1474, ecPerBlock: 28, blocks: 20 },
+                    25: { total: 1582, ecPerBlock: 30, blocks: 21 },
+                    26: { total: 1696, ecPerBlock: 24, blocks: 27 },
+                    27: { total: 1820, ecPerBlock: 26, blocks: 28 },
+                    28: { total: 1948, ecPerBlock: 26, blocks: 30 },
+                    29: { total: 2080, ecPerBlock: 26, blocks: 32 },
+                    30: { total: 2216, ecPerBlock: 26, blocks: 34 },
+                    31: { total: 2356, ecPerBlock: 26, blocks: 36 },
+                    32: { total: 2500, ecPerBlock: 28, blocks: 37 },
+                    33: { total: 2648, ecPerBlock: 28, blocks: 39 },
+                    34: { total: 2800, ecPerBlock: 28, blocks: 41 },
+                    35: { total: 2956, ecPerBlock: 28, blocks: 43 },
+                    36: { total: 3116, ecPerBlock: 28, blocks: 45 },
+                    37: { total: 3280, ecPerBlock: 28, blocks: 47 },
+                    38: { total: 3448, ecPerBlock: 28, blocks: 49 },
+                    39: { total: 3620, ecPerBlock: 28, blocks: 51 },
+                    40: { total: 3796, ecPerBlock: 28, blocks: 53 }
+                },
+                L: {
+                    1:  { total: 26,   ecPerBlock: 7,  blocks: 1 },
+                    2:  { total: 44,   ecPerBlock: 10, blocks: 1 },
+                    3:  { total: 70,   ecPerBlock: 15, blocks: 1 },
+                    4:  { total: 100,  ecPerBlock: 20, blocks: 1 },
+                    5:  { total: 134,  ecPerBlock: 26, blocks: 1 },
+                    6:  { total: 172,  ecPerBlock: 18, blocks: 2 },
+                    7:  { total: 196,  ecPerBlock: 20, blocks: 2 },
+                    8:  { total: 242,  ecPerBlock: 24, blocks: 2 },
+                    9:  { total: 292,  ecPerBlock: 30, blocks: 2 },
+                    10: { total: 346,  ecPerBlock: 18, blocks: 4 },
+                    11: { total: 404,  ecPerBlock: 20, blocks: 4 },
+                    12: { total: 466,  ecPerBlock: 24, blocks: 4 },
+                    13: { total: 532,  ecPerBlock: 26, blocks: 4 },
+                    14: { total: 581,  ecPerBlock: 30, blocks: 4 },
+                    15: { total: 655,  ecPerBlock: 22, blocks: 6 },
+                    16: { total: 733,  ecPerBlock: 24, blocks: 6 },
+                    17: { total: 815,  ecPerBlock: 28, blocks: 6 },
+                    18: { total: 901,  ecPerBlock: 30, blocks: 6 },
+                    19: { total: 991,  ecPerBlock: 28, blocks: 7 },
+                    20: { total: 1085, ecPerBlock: 28, blocks: 8 },
+                    21: { total: 1156, ecPerBlock: 28, blocks: 8 },
+                    22: { total: 1258, ecPerBlock: 28, blocks: 9 },
+                    23: { total: 1364, ecPerBlock: 30, blocks: 9 },
+                    24: { total: 1474, ecPerBlock: 30, blocks: 10 },
+                    25: { total: 1582, ecPerBlock: 26, blocks: 12 },
+                    26: { total: 1696, ecPerBlock: 28, blocks: 12 },
+                    27: { total: 1820, ecPerBlock: 30, blocks: 12 },
+                    28: { total: 1948, ecPerBlock: 30, blocks: 13 },
+                    29: { total: 2080, ecPerBlock: 30, blocks: 14 },
+                    30: { total: 2216, ecPerBlock: 30, blocks: 15 },
+                    31: { total: 2356, ecPerBlock: 30, blocks: 16 },
+                    32: { total: 2500, ecPerBlock: 30, blocks: 17 },
+                    33: { total: 2648, ecPerBlock: 30, blocks: 18 },
+                    34: { total: 2800, ecPerBlock: 30, blocks: 19 },
+                    35: { total: 2956, ecPerBlock: 30, blocks: 19 },
+                    36: { total: 3116, ecPerBlock: 30, blocks: 20 },
+                    37: { total: 3280, ecPerBlock: 30, blocks: 21 },
+                    38: { total: 3448, ecPerBlock: 30, blocks: 22 },
+                    39: { total: 3620, ecPerBlock: 30, blocks: 24 },
+                    40: { total: 3796, ecPerBlock: 30, blocks: 25 }
+                }
+            };
+
+            const ALIGNMENT_CENTERS = {
+                1: [],
+                2: [6, 18],
+                3: [6, 22],
+                4: [6, 26],
+                5: [6, 30],
+                6: [6, 34],
+                7: [6, 22, 38],
+                8: [6, 24, 42],
+                9: [6, 26, 46],
+                10: [6, 28, 50],
+                11: [6, 30, 54],
+                12: [6, 32, 58],
+                13: [6, 34, 62],
+                14: [6, 26, 46, 66],
+                15: [6, 26, 48, 70],
+                16: [6, 26, 50, 74],
+                17: [6, 30, 54, 78],
+                18: [6, 30, 56, 82],
+                19: [6, 30, 58, 86],
+                20: [6, 34, 62, 90],
+                21: [6, 28, 50, 72, 94],
+                22: [6, 26, 50, 74, 98],
+                23: [6, 30, 54, 78, 102],
+                24: [6, 28, 54, 80, 106],
+                25: [6, 32, 58, 84, 110],
+                26: [6, 30, 58, 86, 114],
+                27: [6, 34, 62, 90, 118],
+                28: [6, 26, 50, 74, 98, 122],
+                29: [6, 30, 54, 78, 102, 126],
+                30: [6, 26, 52, 78, 104, 130],
+                31: [6, 30, 56, 82, 108, 134],
+                32: [6, 34, 60, 86, 112, 138],
+                33: [6, 30, 58, 86, 114, 142],
+                34: [6, 34, 62, 90, 118, 146],
+                35: [6, 30, 54, 78, 102, 126, 150],
+                36: [6, 24, 50, 76, 102, 128, 154],
+                37: [6, 28, 54, 80, 106, 132, 158],
+                38: [6, 32, 58, 84, 110, 136, 162],
+                39: [6, 26, 54, 82, 110, 138, 166],
+                40: [6, 30, 58, 86, 114, 142, 170]
+            };
+
+            const getDataCapacityBytes = (version, level) => {
+// ... existing code ...
+            function buildMatrix(text) {
+                const bytes = new TextEncoder().encode(String(text || ' '));
+                let chosenVersion = null;
+                let chosenLevel = 'M';
+                let dataCodewords = null;
+
+                for (const lvl of ['M', 'L']) {
+                    for (let v = 1; v <= 40; v++) {
+                        const cap = getDataCapacityBytes(v, lvl);
+                        if (bytes.length + 3 <= cap) {
+                            chosenVersion = v;
+                            chosenLevel = lvl;
+                            dataCodewords = encodeByteModePayload(bytes, v, lvl);
+                            break;
+                        }
+                    }
+                    if (chosenVersion !== null) break;
+                }
+
+                if (chosenVersion === null) {
+                    throw new Error('주소가 너무 길어 QR 버전 1~40 최대 용량을 초과했습니다.');
+                }
+
+                const interleaved = interleaveCodewords(dataCodewords, chosenVersion, chosenLevel);
+// ... existing code ...
+        // ==========================================
+        // URL 파라미터(?d=...) 기반 팀 목록 & 상태 초고압축 직렬화 (14팀+ 대응)
+        // ==========================================
+        let cachedEncodedPayload = '';
+        let lastPayloadFingerprint = '';
+
+        function bytesToBase64Url(bytes) {
+            let bin = '';
+            const chunkSize = 8192;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+                for (let j = 0; j < slice.length; j++) {
+                    bin += String.fromCharCode(slice[j]);
+                }
+            }
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function base64UrlToBytes(b64url) {
+            let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4 !== 0) b64 += '=';
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) {
+                bytes[i] = bin.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        function cleanCompactText(str, maxLen = 120) {
+            const cleaned = String(str || '').replace(/\s+/g, ' ').trim();
+            return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
+        }
+
+        function buildCompactSchema(stateObj, trimDescLimit = 80) {
+            const statusCodeMap = { open: 1, ready: 0, closed: 2 };
+            return {
+                s: statusCodeMap[stateObj.settings.votingStatus] ?? 1,
+                t: cleanCompactText(stateObj.settings.eventTitle || '은혜의 밤 찬양제', 40),
+                b: cleanCompactText(stateObj.settings.eventSubtitle || '', 50),
+                // 필드 축약: i(id), n(num), m(name), p(song), d(desc)
+                m: [...stateObj.teams]
+                    .sort((a, b) => a.number - b.number)
+                    .map((tm, idx) => {
+                        const row = [
+                            idx + 1,
+                            Number(tm.number) || (idx + 1),
+                            cleanCompactText(tm.name || '', 36),
+                            cleanCompactText(tm.song || '', 44)
+                        ];
+                        const descShort = cleanCompactText(tm.description || '', trimDescLimit);
+                        if (descShort) row.push(descShort);
+                        return row;
+                    })
+            };
+        }
+
+        async function compressBytesIfSupported(utf8Bytes) {
+            if (typeof CompressionStream === 'function') {
+                try {
+                    const cs = new CompressionStream('deflate-raw');
+                    const writer = cs.writable.getWriter();
+                    writer.write(utf8Bytes);
+                    writer.close();
+                    const compressedBuf = await new Response(cs.readable).arrayBuffer();
+                    const compBytes = new Uint8Array(compressedBuf);
+                    // 'z' 접두사로 deflate-raw 압축 페이로드임을 표시
+                    const pref = new Uint8Array(compBytes.length + 1);
+                    pref[0] = 122; // 'z'
+                    pref.set(compBytes, 1);
+                    const zEncoded = bytesToBase64Url(pref);
+                    const rawEncoded = 'u' + bytesToBase64Url(utf8Bytes);
+                    return zEncoded.length < rawEncoded.length ? zEncoded : rawEncoded;
+                } catch (e) {}
+            }
+            return 'u' + bytesToBase64Url(utf8Bytes);
+        }
+
+        async function decompressPayloadString(encodedStr) {
+            if (!encodedStr) return null;
+            const trimmed = encodedStr.trim();
+            const prefix = trimmed[0];
+
+            if (prefix === 'z' && typeof DecompressionStream === 'function') {
+                try {
+                    const compBytes = base64UrlToBytes(trimmed.slice(1));
+                    const ds = new DecompressionStream('deflate-raw');
+                    const writer = ds.writable.getWriter();
+                    writer.write(compBytes);
+                    writer.close();
+                    const decompBuf = await new Response(ds.readable).arrayBuffer();
+                    return new TextDecoder().decode(decompBuf);
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            if (prefix === 'u') {
+                return new TextDecoder().decode(base64UrlToBytes(trimmed.slice(1)));
+            }
+
+            // 이전 버전 호환(접두사 없는 base64url JSON)
+            return new TextDecoder().decode(base64UrlToBytes(trimmed));
+        }
+
+        function getStateShareFingerprint(stateObj) {
+            return JSON.stringify({
+                s: stateObj.settings.votingStatus,
+                t: stateObj.settings.eventTitle,
+                b: stateObj.settings.eventSubtitle,
+                m: [...stateObj.teams]
+                    .sort((a, b) => a.number - b.number)
+                    .map(tm => [tm.id, tm.number, tm.name, tm.song, tm.description])
+            });
+        }
+
+        async function encodeSharePayloadAsync(stateObj) {
+            const fp = getStateShareFingerprint(stateObj);
+            if (fp === lastPayloadFingerprint && cachedEncodedPayload) {
+                return cachedEncodedPayload;
+            }
+            const compact = buildCompactSchema(stateObj, 80);
+            const utf8Bytes = new TextEncoder().encode(JSON.stringify(compact));
+            const encoded = await compressBytesIfSupported(utf8Bytes);
+            lastPayloadFingerprint = fp;
+            cachedEncodedPayload = encoded;
+            return encoded;
+        }
+
+        function encodeSharePayloadSyncFallback(stateObj) {
+            const fp = getStateShareFingerprint(stateObj);
+            if (fp === lastPayloadFingerprint && cachedEncodedPayload) {
+                return cachedEncodedPayload;
+            }
+            const compact = buildCompactSchema(stateObj, 80);
+            const utf8Bytes = new TextEncoder().encode(JSON.stringify(compact));
+            return 'u' + bytesToBase64Url(utf8Bytes);
+        }
+
+        async function decodeSharePayloadAsync(encodedStr) {
+            try {
+                const jsonStr = await decompressPayloadString(encodedStr);
+                if (!jsonStr) return null;
+                const compact = JSON.parse(jsonStr);
+                if (!compact || typeof compact !== 'object' || !Array.isArray(compact.m)) return null;
+
+                const statusCodeRev = { 1: 'open', 0: 'ready', 2: 'closed' };
+                const decodedTeams = compact.m.map((arr, idx) => {
+                    if (Array.isArray(arr)) {
+                        return {
+                            id: `team-${arr[0] || (idx + 1)}`,
+                            number: Number(arr[1]) || (idx + 1),
+                            name: String(arr[2] || ''),
+                            song: String(arr[3] || ''),
+                            description: String(arr[4] || ''),
+                            graceVotes: 0,
+                            regretVotes: 0
+                        };
+                    }
+                    return {
+                        id: String(arr.i || `team-${idx + 1}`),
+                        number: Number(arr.n) || (idx + 1),
+                        name: String(arr.m || arr.name || ''),
+                        song: String(arr.p || arr.song || ''),
+                        description: String(arr.d || arr.description || ''),
+                        graceVotes: Number(arr.b) || 0,
+                        regretVotes: Number(arr.a) || 0
+                    };
+                }).filter(t => t.name);
+
+                return {
+                    settings: {
+                        eventTitle: String(compact.t || '은혜의 밤 찬양제'),
+                        eventSubtitle: String(compact.b || '하나님께 올려드리는 기쁨의 찬양'),
+                        votingStatus: statusCodeRev[compact.s] || 'open'
+                    },
+                    teams: decodedTeams
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function syncUrlQueryWithCurrentState() {
+            try {
+                const currentUrl = new URL(window.location.href);
+                if (currentUrl.protocol.startsWith('file') || currentUrl.protocol.startsWith('content')) return;
+
+                if (isCloudConnected && rtdbBaseUrl) {
+                    currentUrl.searchParams.set('db', rtdbBaseUrl);
+                    currentUrl.searchParams.delete('d');
+                } else {
+                    currentUrl.searchParams.delete('db');
+                    const encoded = await encodeSharePayloadAsync(appState);
+                    if (encoded) {
+                        currentUrl.searchParams.set('d', encoded);
+                    }
+                }
+                window.history.replaceState({}, '', currentUrl.toString());
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 선택적 Firebase Realtime Database 연동
+        // ==========================================
+// ... existing code ...
+            let targetDbUrl = '';
+            let isQrVoteMode = false;
+            let rawEncodedParam = '';
+
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('mode') === 'vote') isQrVoteMode = true;
+                if (params.get('db')) targetDbUrl = params.get('db');
+                if (params.get('d')) rawEncodedParam = params.get('d');
+            } catch (e) {}
+
+            // 1) QR 링크에 압축된 팀 목록(?d=...)이 담겨 온 경우 즉시 복원
+            if (rawEncodedParam && !targetDbUrl) {
+                const decodedFromQr = await decodeSharePayloadAsync(rawEncodedParam);
+                if (decodedFromQr) {
+                    appState.settings = { ...appState.settings, ...decodedFromQr.settings };
+                    const prevVotesById = new Map(appState.teams.map(t => [t.id, { g: t.graceVotes || 0, r: t.regretVotes || 0 }]));
+                    appState.teams = decodedFromQr.teams.map(t => {
+                        const prev = prevVotesById.get(t.id);
+                        return {
+                            ...t,
+                            graceVotes: prev ? prev.g : 0,
+                            regretVotes: prev ? prev.r : 0
+                        };
+                    });
+                    saveStateLocalFallback();
+                }
+            }
+
+            // 2) 선택적 Firebase DB 주소가 있으면 실시간 연결
+// ... existing code ...
+        // ==========================================
+        // [3] 내장 QR코드 모달 제어 (버전 1~40 + 14팀+ 초고압축 ?d=...)
+        // ==========================================
+        function buildVoteShareUrlFromBase(baseUrlStr, customEncodedOverride = '') {
+            try {
+                const raw = (baseUrlStr || '').trim();
+                const encodedPayload = customEncodedOverride || encodeSharePayloadSyncFallback(appState);
+
+                if (!raw || raw === 'about:blank') {
+                    const fallback = new URL('https://example.church/praise-vote');
+                    fallback.searchParams.set('mode', 'vote');
+                    if (isCloudConnected && rtdbBaseUrl) {
+                        fallback.searchParams.set('db', rtdbBaseUrl);
+                    } else if (encodedPayload) {
+                        fallback.searchParams.set('d', encodedPayload);
+                    }
+                    return fallback.toString();
+                }
+
+                if (raw.startsWith('file://') || raw.startsWith('content://')) {
+                    return raw;
+                }
+
+                const urlObj = new URL(raw);
+                urlObj.searchParams.set('mode', 'vote');
+                if (isCloudConnected && rtdbBaseUrl) {
+                    urlObj.searchParams.set('db', rtdbBaseUrl);
+                    urlObj.searchParams.delete('d');
+                } else {
+                    urlObj.searchParams.delete('db');
+                    if (encodedPayload) {
+                        urlObj.searchParams.set('d', encodedPayload);
+                    } else {
+                        urlObj.searchParams.delete('d');
+                    }
+                }
+                return urlObj.toString();
+            } catch (e) {
+                return baseUrlStr || '';
+            }
+        }
+
+        function getDefaultVoteUrl() {
+            return buildVoteShareUrlFromBase(window.location.href || '');
+        }
+
+        function updateQrEnvironmentWarning(targetUrl) {
+            const box = document.getElementById('qr-env-warning');
+            const textEl = document.getElementById('qr-env-warning-text');
+            const currentHref = window.location.href || '';
+            const checkUrl = (targetUrl || currentHref).trim();
+
+            let hostname = '';
+            try { hostname = new URL(checkUrl).hostname.toLowerCase(); } catch (e) {}
+
+            const isLocalDeviceFile = currentHref.startsWith('file://') || currentHref.startsWith('content://') || checkUrl.startsWith('file://') || checkUrl.startsWith('content://');
+            const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
+
+            if (isLocalDeviceFile) {
+                box.className = 'text-left rounded-2xl p-3.5 border text-xs leading-relaxed bg-rose-50 border-rose-300 text-rose-900';
+                textEl.textContent = '⚠️ 현재 기기 내부 파일 경로(file:// 또는 content://)로 열려 있어 다른 스마트폰에서 접속할 수 없습니다. 웹에 올린 https:// 주소를 아래 입력란에 넣어주세요.';
+                box.classList.remove('hidden');
+            } else if (isLocalhost) {
+                box.className = 'text-left rounded-2xl p-3.5 border text-xs leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+                textEl.textContent = '⚠️ 현재 localhost 주소입니다. 다른 스마트폰에서도 열리려면 공개된 https:// 웹 주소를 입력해 주세요.';
+                box.classList.remove('hidden');
+            } else if (isCloudConnected && rtdbBaseUrl) {
+                box.className = 'text-left rounded-2xl p-3.5 border text-xs leading-relaxed bg-emerald-50 border-emerald-300 text-emerald-950';
+                textEl.textContent = '🌐 실시간 DB 주소(?db=...)가 QR코드에 포함되어 있습니다. 성도님들이 스캔하면 팀 목록과 실시간 집계 방에 바로 연결됩니다.';
+                box.classList.remove('hidden');
+            } else {
+                box.className = 'text-left rounded-2xl p-3.5 border text-xs leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+                textEl.textContent = `✅ 등록된 ${appState.teams.length}개 팀 목록과 투표 상태가 압축(?d=...)되어 QR코드에 담겼습니다. 별도 서버 없이도 다른 스마트폰에서 그대로 열립니다.`;
+                box.classList.remove('hidden');
+            }
+        }
+
+        function renderQrCodeNow(urlText) {
+            const canvas = document.getElementById('qrcode-canvas');
+            const captionEl = document.getElementById('qr-rendered-caption');
+            const payloadBadge = document.getElementById('qr-payload-badge');
+            const lengthBadge = document.getElementById('qr-length-badge');
+            const trimBtn = document.getElementById('btn-trim-desc-url');
+
+            const finalUrl = (urlText || '').trim() || getDefaultVoteUrl();
+            const pxSize = isLargeQrMode ? 340 : 235;
+
+            updateQrEnvironmentWarning(finalUrl);
+            if (lengthBadge) lengthBadge.textContent = `${finalUrl.length}자`;
+
+            try {
+                const version = window.BuiltinQR.renderToCanvas(canvas, finalUrl, { size: pxSize, quietZone: 4 });
+                captionEl.textContent = finalUrl;
+                if (trimBtn) {
+                    const hasLongDesc = appState.teams.some(t => (t.description || '').length > 24);
+                    if (version >= 26 && hasLongDesc) trimBtn.classList.remove('hidden');
+                    else trimBtn.classList.add('hidden');
+                }
+                if (payloadBadge) {
+                    payloadBadge.textContent = isCloudConnected
+                        ? `🌐 실시간 DB 연동 (QR v${version})`
+                        : `📋 ${appState.teams.length}팀 압축 포함 (QR v${version})`;
+                }
+            } catch (e) {
+                const ctx = canvas.getContext('2d');
+                canvas.width = pxSize;
+                canvas.height = 130;
+                ctx.fillStyle = '#fff1f2';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#be123c';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('팀 소개 문구가 너무 길어 QR 최대 용량을 넘었습니다.', canvas.width / 2, 46);
+                ctx.fillText('아래 [✂️ 설명 요약으로 URL 줄이기]를 눌러주세요.', canvas.width / 2, 70);
+                captionEl.textContent = finalUrl;
+                if (payloadBadge) payloadBadge.textContent = '⚠️ 용량 초과';
+                if (trimBtn) trimBtn.classList.remove('hidden');
+            }
+        }
+
+        window.shortenTeamDescriptionsForQr = async function() {
+            appState.teams = appState.teams.map(t => ({
+                ...t,
+                description: cleanCompactText(t.description || '', 20)
+            }));
+            cachedEncodedPayload = '';
+            lastPayloadFingerprint = '';
+            saveStateLocalFallback();
+            renderAll();
+
+            const urlInput = document.getElementById('qr-share-url');
+            urlInput.value = getDefaultVoteUrl();
+            renderQrCodeNow(urlInput.value);
+            showToast('팀 소개 문구를 간결하게 요약해 QR 용량을 확보했습니다!', 'success');
+        };
+
+        window.openQrModal = async function() {
+            const modal = document.getElementById('qr-modal');
+            const urlInput = document.getElementById('qr-share-url');
+            await encodeSharePayloadAsync(appState);
+            urlInput.value = getDefaultVoteUrl();
+
+            isLargeQrMode = false;
+            applyLargeQrLayout();
+            renderQrCodeNow(urlInput.value);
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeQrModal = function() {
+            const modal = document.getElementById('qr-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.handleCustomQrUrlInput = function() {
+            const rawVal = document.getElementById('qr-share-url').value;
+            renderQrCodeNow(rawVal);
+        };
+
+        window.resetToCurrentLocationUrl = async function() {
+            const urlInput = document.getElementById('qr-share-url');
+            await encodeSharePayloadAsync(appState);
+            urlInput.value = getDefaultVoteUrl();
+            renderQrCodeNow(urlInput.value);
+            showToast('최신 팀 목록이 반영된 주소로 초기화되었습니다.', 'info');
+        };
+<!-- ... existing code ... -->
